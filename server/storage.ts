@@ -2,6 +2,7 @@ import {
   accounts, insertAccountSchema, type Account, type InsertAccount,
   incomes, insertIncomeSchema, type Income, type InsertIncome,
   savingsAllocations, insertSavingsAllocationSchema, type SavingsAllocation, type InsertSavingsAllocation,
+  savingsGoals, type SavingsGoal, type InsertSavingsGoal,
   budgetCategories, type BudgetCategory, type InsertBudgetCategory,
   expenses, insertExpenseSchema, type Expense, type InsertExpense,
   debts, insertDebtSchema, type Debt, type InsertDebt,
@@ -36,6 +37,13 @@ export interface IStorage {
   createSavingsAllocation(allocation: InsertSavingsAllocation): Promise<SavingsAllocation>;
   updateSavingsAllocation(id: string, allocation: Partial<InsertSavingsAllocation>): Promise<SavingsAllocation | undefined>;
   deleteSavingsAllocation(id: string): Promise<boolean>;
+
+  // Savings Goals
+  getSavingsGoals(): Promise<SavingsGoal[]>;
+  getSavingsGoal(id: string): Promise<SavingsGoal | undefined>;
+  createSavingsGoal(goal: InsertSavingsGoal): Promise<SavingsGoal>;
+  updateSavingsGoal(id: string, goal: Partial<InsertSavingsGoal>): Promise<SavingsGoal | undefined>;
+  deleteSavingsGoal(id: string): Promise<boolean>;
 
   // Expenses
   getExpenses(): Promise<Expense[]>;
@@ -121,6 +129,10 @@ export class DatabaseStorage implements IStorage {
       .set({ accountId: null })
       .where(eq(savingsAllocations.accountId, id));
     await db
+      .update(savingsGoals)
+      .set({ accountId: null })
+      .where(eq(savingsGoals.accountId, id));
+    await db
       .update(transactions)
       .set({ accountId: null })
       .where(eq(transactions.accountId, id));
@@ -176,6 +188,35 @@ export class DatabaseStorage implements IStorage {
 
   async deleteSavingsAllocation(id: string): Promise<boolean> {
     const result = await db.delete(savingsAllocations).where(eq(savingsAllocations.id, id)).returning();
+    return result.length > 0;
+  }
+
+  // Savings Goals
+  async getSavingsGoals(): Promise<SavingsGoal[]> {
+    return await db.select().from(savingsGoals);
+  }
+
+  async getSavingsGoal(id: string): Promise<SavingsGoal | undefined> {
+    const [goal] = await db.select().from(savingsGoals).where(eq(savingsGoals.id, id));
+    return goal;
+  }
+
+  async createSavingsGoal(goal: InsertSavingsGoal): Promise<SavingsGoal> {
+    const [newGoal] = await db.insert(savingsGoals).values(goal).returning();
+    return newGoal;
+  }
+
+  async updateSavingsGoal(id: string, goal: Partial<InsertSavingsGoal>): Promise<SavingsGoal | undefined> {
+    const [updated] = await db
+      .update(savingsGoals)
+      .set({ ...goal, lastUpdated: new Date() })
+      .where(eq(savingsGoals.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteSavingsGoal(id: string): Promise<boolean> {
+    const result = await db.delete(savingsGoals).where(eq(savingsGoals.id, id)).returning();
     return result.length > 0;
   }
 

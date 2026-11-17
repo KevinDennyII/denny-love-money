@@ -62,6 +62,35 @@ export const insertSavingsAllocationSchema = createInsertSchema(savingsAllocatio
 export type InsertSavingsAllocation = z.infer<typeof insertSavingsAllocationSchema>;
 export type SavingsAllocation = typeof savingsAllocations.$inferSelect;
 
+// Savings Goals (target-balance goals: trips, large purchases, etc.)
+export const savingsGoals = pgTable("savings_goals", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  targetAmount: decimal("target_amount", { precision: 12, scale: 2 }).notNull(),
+  /** Manual progress toward the goal. */
+  currentAmount: decimal("current_amount", { precision: 12, scale: 2 }).notNull().default("0"),
+  /** Optional funding account (source of funds / display). */
+  accountId: varchar("account_id").references(() => accounts.id),
+  /** When true and accountId is set, progress uses the account's live balance instead of currentAmount. */
+  useAccountBalance: boolean("use_account_balance").notNull().default(false),
+  category: text("category").notNull().default("trip"), // trip, purchase, other
+  targetDate: date("target_date"),
+  isAnnual: boolean("is_annual").notNull().default(false),
+  notes: text("notes"),
+  isActive: boolean("is_active").notNull().default(true),
+  lastUpdated: timestamp("last_updated").defaultNow(),
+});
+
+export const insertSavingsGoalSchema = createInsertSchema(savingsGoals).omit({ id: true, lastUpdated: true }).extend({
+  accountId: optionalAccountIdSchema,
+  targetDate: z.preprocess(
+    (val) => (val === "" ? null : val),
+    z.string().nullable().optional(),
+  ),
+});
+export type InsertSavingsGoal = z.infer<typeof insertSavingsGoalSchema>;
+export type SavingsGoal = typeof savingsGoals.$inferSelect;
+
 // Budget Categories
 export const budgetCategories = pgTable("budget_categories", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

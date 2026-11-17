@@ -79,7 +79,10 @@ function normalizeInstitution(name: string | null | undefined): string {
   const n = (name ?? "").toLowerCase();
   if (n.includes("usaa")) return "USAA";
   if (n.includes("chime")) return "Chime";
-  if (n.includes("greenwood")) return "Greenwood";
+  // DreamFi (ex-Greenwood) is a FinWise BaaS program — brand may report as any of these
+  if (n.includes("dreamfi") || n.includes("dream fi") || n.includes("finwise") || n.includes("greenwood")) {
+    return "DreamFi";
+  }
   if (n.includes("navy") || n.includes("nfcu")) return "Navy Federal";
   if (n.includes("schwab")) return "Charles Schwab";
   return name?.trim() || "Unknown";
@@ -296,11 +299,15 @@ function findAccountByInstitutionAndHints(
     );
   }
 
-  // Greenwood traveling fund
-  if (institution === "Greenwood") {
+  // DreamFi traveling fund (ex-Greenwood; Plaid/FinWise often fails for program accounts)
+  if (institution === "DreamFi") {
     return (
       sameInstitution[0] ??
-      available(accounts).find((a) => /greenwood/i.test(a.name) || /greenwood/i.test(a.institution))
+      available(accounts).find(
+        (a) =>
+          /dreamfi|greenwood|finwise/i.test(a.name) ||
+          /dreamfi|greenwood|finwise/i.test(a.institution),
+      )
     );
   }
 
@@ -354,7 +361,7 @@ function accountDefaultsForRemote(
   else if (
     lower.includes("kevin") ||
     lower.startsWith("kjd") ||
-    institution === "Greenwood" ||
+    institution === "DreamFi" ||
     (institution === "Navy Federal" && !lower.includes("jamie"))
   ) {
     owner = "Kevin";

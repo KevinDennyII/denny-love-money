@@ -466,5 +466,114 @@ export async function runMigrations() {
     WHERE name = 'Jamie Fun Money'
   `);
 
+  // Target-balance savings goals (trips, large purchases)
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS savings_goals (
+      id varchar PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+      name text NOT NULL,
+      target_amount numeric(12, 2) NOT NULL,
+      current_amount numeric(12, 2) DEFAULT 0 NOT NULL,
+      account_id varchar REFERENCES accounts(id),
+      use_account_balance boolean DEFAULT false NOT NULL,
+      category text DEFAULT 'trip' NOT NULL,
+      target_date date,
+      is_annual boolean DEFAULT false NOT NULL,
+      notes text,
+      is_active boolean DEFAULT true NOT NULL,
+      last_updated timestamp DEFAULT NOW()
+    )
+  `);
+
+  await db.execute(sql`
+    ALTER TABLE savings_goals
+    ADD COLUMN IF NOT EXISTS use_account_balance boolean DEFAULT false NOT NULL
+  `);
+
+  await db.execute(sql`
+    INSERT INTO savings_goals (name, target_amount, current_amount, category, is_annual, notes, is_active)
+    SELECT
+      'Girls Trip for Jamie',
+      1000,
+      0,
+      'trip',
+      true,
+      'Annual girls trip',
+      true
+    WHERE NOT EXISTS (
+      SELECT 1 FROM savings_goals WHERE name = 'Girls Trip for Jamie'
+    )
+  `);
+
+  await db.execute(sql`
+    INSERT INTO savings_goals (name, target_amount, current_amount, category, is_annual, notes, is_active)
+    SELECT
+      'Family Beach Trip',
+      1000,
+      0,
+      'trip',
+      true,
+      'Annual family beach trip',
+      true
+    WHERE NOT EXISTS (
+      SELECT 1 FROM savings_goals WHERE name = 'Family Beach Trip'
+    )
+  `);
+
+  await db.execute(sql`
+    INSERT INTO savings_goals (
+      name, target_amount, current_amount, category, is_annual, notes, is_active,
+      account_id, use_account_balance
+    )
+    SELECT
+      'Vin et Hip Hop France Trip',
+      2000,
+      0,
+      'trip',
+      true,
+      'Annual France trip — funded in part via DreamFi traveling account (manual balance)',
+      true,
+      (SELECT id FROM accounts WHERE name ILIKE 'Kevin DreamFi%' OR name ILIKE 'Kevin Greenwood%' LIMIT 1),
+      true
+    WHERE NOT EXISTS (
+      SELECT 1 FROM savings_goals WHERE name = 'Vin et Hip Hop France Trip'
+    )
+  `);
+
+  await db.execute(sql`
+    UPDATE savings_goals
+    SET account_id = (SELECT id FROM accounts WHERE name ILIKE 'Kevin DreamFi%' OR name ILIKE 'Kevin Greenwood%' LIMIT 1),
+        use_account_balance = true,
+        notes = 'Annual France trip — funded in part via DreamFi traveling account (manual balance)',
+        last_updated = NOW()
+    WHERE name = 'Vin et Hip Hop France Trip'
+      AND account_id IS NULL
+  `);
+
+  // Greenwood → DreamFi (program closes Nov 19, 2026; live sync via FinWise/Plaid fails for now)
+  await db.execute(sql`
+    UPDATE accounts
+    SET name = 'Kevin DreamFi Checking',
+        institution = 'DreamFi',
+        notes = 'Traveling fund (ex-Greenwood → DreamFi/FinWise). Manual balance — BankSync/Plaid FinWise login does not work for DreamFi program accounts yet.',
+        last_updated = NOW()
+    WHERE name ILIKE 'Kevin Greenwood%'
+       OR (institution ILIKE 'Greenwood' AND owner = 'Kevin')
+  `);
+
+  await db.execute(sql`
+    UPDATE savings_allocations
+    SET name = 'Kevin DreamFi Traveling',
+        notes = 'Traveling fund via DreamFi (ex-Greenwood). Manual balance until aggregator support works.'
+    WHERE name ILIKE 'Kevin Greenwood%'
+  `);
+
+  await db.execute(sql`
+    UPDATE savings_goals
+    SET notes = 'Annual France trip — funded in part via DreamFi traveling account (manual balance)',
+        last_updated = NOW()
+    WHERE name = 'Vin et Hip Hop France Trip'
+      AND (notes ILIKE '%Greenwood%' OR notes IS NULL OR notes = '')
+  `);
+
   console.log("Database migrations completed.");
 }

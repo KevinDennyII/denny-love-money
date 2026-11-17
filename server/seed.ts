@@ -2,7 +2,8 @@ import { db } from "./db";
 import { 
   accounts, 
   incomes, 
-  savingsAllocations, 
+  savingsAllocations,
+  savingsGoals,
   expenses, 
   debts, 
   medicalBills, 
@@ -32,7 +33,7 @@ export async function seedDatabase() {
       { name: "Chime Prepaid Visa", institution: "Chime", accountNumber: "", accountType: "checking", monthlyAllocation: "4179", currentBalance: "0", owner: "Joint", notes: "Bills paid with this Prepaid Card can be found on the monthly expenses sheet", isActive: true },
       { name: "Chime Savings", institution: "Chime", accountNumber: "", accountType: "savings", monthlyAllocation: "1700", currentBalance: "0", owner: "Joint", notes: "Jamie settlement pot — $850/paycheck ($1,700/mo). CC payments paused; save for settlements.", isActive: true },
       { name: "Kevin NFCU Checking", institution: "Navy Federal", accountNumber: "7710", accountType: "checking", monthlyAllocation: "0", currentBalance: "0", owner: "Kevin", notes: "Allowance account — monthly currently $0", isActive: true },
-      { name: "Kevin Greenwood Checking", institution: "Greenwood", accountNumber: "", accountType: "savings", monthlyAllocation: "75", currentBalance: "0", owner: "Kevin", notes: "Traveling Fund, 4.15% APR Savings Account", isActive: true },
+      { name: "Kevin DreamFi Checking", institution: "DreamFi", accountNumber: "", accountType: "savings", monthlyAllocation: "75", currentBalance: "0", owner: "Kevin", notes: "Traveling fund (ex-Greenwood → DreamFi/FinWise). Manual balance — BankSync/Plaid FinWise login does not work for DreamFi program accounts yet.", isActive: true },
       { name: "Kevin NFCU Savings", institution: "Navy Federal", accountNumber: "", accountType: "savings", monthlyAllocation: "0", currentBalance: "0", owner: "Kevin", isActive: true },
     ];
     await db.insert(accounts).values(accountsData);
@@ -62,11 +63,52 @@ export async function seedDatabase() {
       { name: "Jamie Family Sink", amount: "300", notes: "From Jamie paycheck → Jamie Chime Savings (family sink / travel). $150 × 2", isActive: true },
       { name: "Jamie Fun Money", amount: "0", notes: "USAA Checking allocation amount TBD", isActive: false },
       { name: "Kevin NFCU Allowance", amount: "0", notes: "NFCU allowance paused — monthly allocation is $0", isActive: false },
-      { name: "Kevin Greenwood Traveling", amount: "75", notes: "Traveling Fund, 4.15% APR Savings Account", isActive: true },
+      { name: "Kevin DreamFi Traveling", amount: "75", notes: "Traveling fund via DreamFi (ex-Greenwood). Manual balance until aggregator support works.", isActive: true },
       { name: "Kevin Roth IRA", amount: "100", notes: "Retirement contribution", isActive: true },
       { name: "Jamie Roth IRA", amount: "0", notes: "Currently paused", isActive: false },
     ];
     await db.insert(savingsAllocations).values(savingsData);
+  }
+
+  // Seed target-balance Savings Goals (trips / large purchases)
+  const existingGoals = await db.select().from(savingsGoals);
+  if (existingGoals.length === 0) {
+    console.log("Seeding Savings Goals...");
+    const allAccounts = await db.select().from(accounts);
+    const dreamFi = allAccounts.find(
+      (a) => /dreamfi|greenwood/i.test(a.name) || /dreamfi|greenwood/i.test(a.institution),
+    );
+    await db.insert(savingsGoals).values([
+      {
+        name: "Girls Trip for Jamie",
+        targetAmount: "1000",
+        currentAmount: "0",
+        category: "trip",
+        isAnnual: true,
+        notes: "Annual girls trip",
+        isActive: true,
+      },
+      {
+        name: "Family Beach Trip",
+        targetAmount: "1000",
+        currentAmount: "0",
+        category: "trip",
+        isAnnual: true,
+        notes: "Annual family beach trip",
+        isActive: true,
+      },
+      {
+        name: "Vin et Hip Hop France Trip",
+        targetAmount: "2000",
+        currentAmount: "0",
+        category: "trip",
+        isAnnual: true,
+        accountId: dreamFi?.id ?? null,
+        useAccountBalance: true,
+        notes: "Annual France trip — funded in part via DreamFi traveling account (manual balance)",
+        isActive: true,
+      },
+    ]);
   }
 
   // Seed Expenses based on Excel data

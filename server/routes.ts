@@ -4,7 +4,8 @@ import { storage } from "./storage";
 import { 
   insertAccountSchema, 
   insertIncomeSchema, 
-  insertSavingsAllocationSchema, 
+  insertSavingsAllocationSchema,
+  insertSavingsGoalSchema,
   insertExpenseSchema, 
   insertDebtSchema, 
   insertMedicalBillSchema, 
@@ -223,6 +224,51 @@ export async function registerRoutes(
       const deleted = await storage.deleteSavingsAllocation(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "Savings allocation not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      handleError(res, error);
+    }
+  });
+
+  // ==================== SAVINGS GOALS ====================
+  app.get("/api/savings-goals", async (req, res) => {
+    try {
+      const goals = await storage.getSavingsGoals();
+      res.json(goals);
+    } catch (error) {
+      handleError(res, error);
+    }
+  });
+
+  app.post("/api/savings-goals", async (req, res) => {
+    try {
+      const data = insertSavingsGoalSchema.parse(req.body);
+      const goal = await storage.createSavingsGoal(data);
+      res.status(201).json(goal);
+    } catch (error) {
+      handleError(res, error);
+    }
+  });
+
+  app.patch("/api/savings-goals/:id", async (req, res) => {
+    try {
+      const data = insertSavingsGoalSchema.partial().parse(req.body);
+      const goal = await storage.updateSavingsGoal(req.params.id, data);
+      if (!goal) {
+        return res.status(404).json({ error: "Savings goal not found" });
+      }
+      res.json(goal);
+    } catch (error) {
+      handleError(res, error);
+    }
+  });
+
+  app.delete("/api/savings-goals/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteSavingsGoal(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Savings goal not found" });
       }
       res.status(204).send();
     } catch (error) {

@@ -35,6 +35,7 @@ export async function seedDatabase() {
       { name: "Kevin NFCU Checking", institution: "Navy Federal", accountNumber: "7710", accountType: "checking", monthlyAllocation: "0", currentBalance: "0", owner: "Kevin", notes: "Allowance account — monthly currently $0", isActive: true },
       { name: "Kevin DreamFi Checking", institution: "DreamFi", accountNumber: "", accountType: "savings", monthlyAllocation: "75", currentBalance: "0", owner: "Kevin", notes: "Traveling fund (ex-Greenwood → DreamFi/FinWise). Manual balance — BankSync/Plaid FinWise login does not work for DreamFi program accounts yet.", isActive: true },
       { name: "Kevin NFCU Savings", institution: "Navy Federal", accountNumber: "", accountType: "savings", monthlyAllocation: "0", currentBalance: "0", owner: "Kevin", isActive: true },
+      { name: "Jamie NFCU Share Savings ··5551", institution: "Navy Federal", accountNumber: "5551", accountType: "savings", monthlyAllocation: "0", currentBalance: "5", reservedBalance: "5", owner: "Jamie", notes: "Joint NFCU membership; Jamie primary. Funds Girls Trip goal. $5 NFCU share minimum must stay to keep account open (reserved). Synced from BankSync when connected.", isActive: true },
     ];
     await db.insert(accounts).values(accountsData);
   } else {
@@ -78,6 +79,11 @@ export async function seedDatabase() {
     const dreamFi = allAccounts.find(
       (a) => /dreamfi|greenwood/i.test(a.name) || /dreamfi|greenwood/i.test(a.institution),
     );
+    const jamieNfcuShare = allAccounts.find(
+      (a) =>
+        String(a.accountNumber ?? "").replace(/\D/g, "").endsWith("5551") ||
+        /jamie.*nfcu.*share|share savings.*5551/i.test(a.name),
+    );
     await db.insert(savingsGoals).values([
       {
         name: "Girls Trip for Jamie",
@@ -85,7 +91,9 @@ export async function seedDatabase() {
         currentAmount: "0",
         category: "trip",
         isAnnual: true,
-        notes: "Annual girls trip",
+        accountId: jamieNfcuShare?.id ?? null,
+        useAccountBalance: true,
+        notes: "Annual girls trip — funded via Jamie NFCU Share Savings ··5551 (joint; Jamie primary)",
         isActive: true,
       },
       {

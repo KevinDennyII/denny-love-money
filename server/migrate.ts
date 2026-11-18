@@ -575,5 +575,64 @@ export async function runMigrations() {
       AND (notes ILIKE '%Greenwood%' OR notes IS NULL OR notes = '')
   `);
 
+  await db.execute(sql`
+    ALTER TABLE accounts
+    ADD COLUMN IF NOT EXISTS reserved_balance numeric(12, 2) NOT NULL DEFAULT 0
+  `);
+
+  // Jamie primary / joint NFCU Share Savings ··5551 (BankSync) → funds Girls Trip
+  // $5 is the NFCU share minimum — withdrawing it closes the account, so reserved_balance = 5.
+  await db.execute(sql`
+    INSERT INTO accounts (
+      name, institution, account_number, account_type,
+      monthly_allocation, current_balance, reserved_balance, owner, notes, is_active
+    )
+    SELECT
+      'Jamie NFCU Share Savings ··5551',
+      'Navy Federal',
+      '5551',
+      'savings',
+      0,
+      5.00,
+      5.00,
+      'Jamie',
+      'Joint NFCU membership; Jamie primary. Funds Girls Trip goal. $5 NFCU share minimum must stay to keep account open (reserved). Synced from BankSync when connected.',
+      true
+    WHERE NOT EXISTS (
+      SELECT 1 FROM accounts
+      WHERE account_number LIKE '%5551'
+         OR name ILIKE '%Share Savings%5551%'
+         OR name ILIKE 'Jamie NFCU Share Savings%'
+    )
+  `);
+
+  await db.execute(sql`
+    UPDATE accounts
+    SET name = 'Jamie NFCU Share Savings ··5551',
+        institution = 'Navy Federal',
+        account_number = '5551',
+        account_type = 'savings',
+        owner = 'Jamie',
+        reserved_balance = 5.00,
+        notes = 'Joint NFCU membership; Jamie primary. Funds Girls Trip goal. $5 NFCU share minimum must stay to keep account open (reserved). Synced from BankSync when connected.',
+        last_updated = NOW()
+    WHERE account_number LIKE '%5551'
+       OR name ILIKE 'Jamie NFCU Share Savings%'
+  `);
+
+  await db.execute(sql`
+    UPDATE savings_goals
+    SET account_id = (
+          SELECT id FROM accounts
+          WHERE account_number LIKE '%5551'
+             OR name ILIKE 'Jamie NFCU Share Savings%'
+          LIMIT 1
+        ),
+        use_account_balance = true,
+        notes = 'Annual girls trip — funded via Jamie NFCU Share Savings ··5551 (joint; Jamie primary). Progress uses available balance after $5 share minimum.',
+        last_updated = NOW()
+    WHERE name = 'Girls Trip for Jamie'
+  `);
+
   console.log("Database migrations completed.");
 }

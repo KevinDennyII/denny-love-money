@@ -15,6 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { type Account, type InsertAccount } from "@shared/schema";
 import { formatCurrency } from "@/lib/formatters";
+import { accountAvailableBalance, accountReservedBalance } from "@/lib/accounts";
 import { OwnerBadge } from "@/components/owner-badge";
 import { LiveBadge } from "@/components/live-badge";
 import { accountFormSchema, type AccountFormValues, accountTypeIcons, accountTypeLabels } from "./schemas";
@@ -46,6 +47,7 @@ export function EditAccountDialog({ account, onClose }: { account: Account; onCl
       accountType: account.accountType,
       monthlyAllocation: account.monthlyAllocation?.toString() || "0",
       currentBalance: account.currentBalance?.toString() || "0",
+      reservedBalance: account.reservedBalance?.toString() || "0",
       owner: account.owner,
       notes: account.notes || "",
       isActive: account.isActive,
@@ -214,6 +216,19 @@ export function EditAccountDialog({ account, onClose }: { account: Account; onCl
           </div>
           <FormField
             control={form.control}
+            name="reservedBalance"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Reserved (keep-open min)</FormLabel>
+                <FormControl>
+                  <Input type="number" step="0.01" placeholder="0.00" {...field} data-testid="input-edit-reserved" />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
             name="accountNumber"
             render={({ field }) => (
               <FormItem>
@@ -268,10 +283,12 @@ export function AccountCard({ account, mode = "balance" }: AccountCardProps) {
   const { readOnly } = useAuth();
   const [editOpen, setEditOpen] = useState(false);
   const Icon = accountTypeIcons[account.accountType] || Building2;
+  const reserved = accountReservedBalance(account);
   const amount =
     mode === "monthly"
       ? parseFloat(String(account.monthlyAllocation ?? "0"))
       : parseFloat(String(account.currentBalance ?? "0"));
+  const available = mode === "balance" ? accountAvailableBalance(account) : amount;
   const isNegative = mode === "balance" && (amount < 0 || account.accountType === "credit" || account.accountType === "loan");
   const live = mode === "balance" && isLiveSyncedAccount(account);
 
@@ -319,6 +336,11 @@ export function AccountCard({ account, mode = "balance" }: AccountCardProps) {
                 <span className="text-sm font-normal text-muted-foreground">/mo</span>
               ) : null}
             </div>
+            {mode === "balance" && reserved > 0 ? (
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Available {formatCurrency(available)} · {formatCurrency(reserved)} reserved
+              </p>
+            ) : null}
             <Badge variant="outline" className="mt-1">
                 {mode === "monthly" ? "Monthly" : accountTypeLabels[account.accountType]}
             </Badge>

@@ -14,6 +14,8 @@ export const accounts = pgTable("accounts", {
   monthlyAllocation: decimal("monthly_allocation", { precision: 12, scale: 2 }).notNull().default("0"),
   /** Live balance (manual or BankSync) */
   currentBalance: decimal("current_balance", { precision: 12, scale: 2 }).notNull().default("0"),
+  /** Balance that must stay in the account (e.g. NFCU $5 share minimum). Not available for goals. */
+  reservedBalance: decimal("reserved_balance", { precision: 12, scale: 2 }).notNull().default("0"),
   owner: text("owner").notNull(), // Kevin, Jamie, Joint
   notes: text("notes"),
   isActive: boolean("is_active").notNull().default(true),

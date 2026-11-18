@@ -29,6 +29,7 @@ export function AddAccountDialog() {
       accountType: "checking",
       monthlyAllocation: "0",
       currentBalance: "0",
+      reservedBalance: "0",
       owner: "Kevin",
       notes: "",
       isActive: true,

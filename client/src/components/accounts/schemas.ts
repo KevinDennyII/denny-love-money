@@ -5,6 +5,7 @@ import { Wallet, PiggyBank, CreditCard, TrendingUp, Landmark } from "lucide-reac
 export const accountFormSchema = insertAccountSchema.extend({
   monthlyAllocation: z.string().transform((val) => val || "0"),
   currentBalance: z.string().transform((val) => val || "0"),
+  reservedBalance: z.string().transform((val) => val || "0"),
 });
 
 export type AccountFormValues = z.infer<typeof accountFormSchema>;

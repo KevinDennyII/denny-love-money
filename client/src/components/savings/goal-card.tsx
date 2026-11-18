@@ -18,11 +18,12 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { type SavingsGoal, type InsertSavingsGoal, type Account } from "@shared/schema";
 import { GOAL_CATEGORIES, savingsGoalFormSchema, type SavingsGoalFormValues } from "./schemas";
 import { formatCurrency } from "@/lib/formatters";
+import { accountAvailableBalance, accountReservedBalance } from "@/lib/accounts";
 import { motion } from "framer-motion";
 
 function goalSavedAmount(goal: SavingsGoal, account?: Account): number {
   if (goal.useAccountBalance && account) {
-    return Math.max(0, parseFloat(account.currentBalance as string) || 0);
+    return accountAvailableBalance(account);
   }
   return Math.max(0, parseFloat(goal.currentAmount as string) || 0);
 }
@@ -71,6 +72,8 @@ function EditGoalDialog({
   const useAccountBalance = form.watch("useAccountBalance");
   const trackFromAccount = !!linkedAccountId && !!useAccountBalance;
   const linkedAccount = accounts.find((a) => a.id === linkedAccountId);
+  const linkedAvailable = linkedAccount ? accountAvailableBalance(linkedAccount) : 0;
+  const linkedReserved = linkedAccount ? accountReservedBalance(linkedAccount) : 0;
 
   const updateMutation = useMutation({
     mutationFn: async (data: Partial<InsertSavingsGoal>) => {
@@ -167,17 +170,18 @@ function EditGoalDialog({
                       type="number"
                       step="0.01"
                       {...field}
-                      value={
-                        trackFromAccount
-                          ? String(parseFloat((linkedAccount?.currentBalance as string) || "0") || 0)
-                          : field.value || ""
-                      }
+                      value={trackFromAccount ? String(linkedAvailable) : field.value || ""}
                       data-testid="input-edit-goal-current"
                       disabled={readOnly || trackFromAccount}
                     />
                   </FormControl>
                   {trackFromAccount ? (
-                    <FormDescription>Showing linked account balance</FormDescription>
+                    <FormDescription>
+                      Available after keep-open minimum
+                      {linkedReserved > 0
+                        ? ` (${formatCurrency(linkedReserved)} reserved of ${formatCurrency(parseFloat(String(linkedAccount?.currentBalance ?? "0")) || 0)} balance)`
+                        : ""}
+                    </FormDescription>
                   ) : null}
                   <FormMessage />
                 </FormItem>
@@ -378,7 +382,13 @@ export function GoalCard({
                 <p className="text-sm text-muted-foreground truncate">
                   Funded via {account.name}
                   {account.institution ? ` · ${account.institution}` : ""}
-                  {goal.useAccountBalance ? " · balance tracks progress" : ""}
+                  {goal.useAccountBalance ? " · available balance tracks progress" : ""}
+                </p>
+              ) : null}
+              {goal.useAccountBalance && account && accountReservedBalance(account) > 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Bank shows {formatCurrency(parseFloat(String(account.currentBalance ?? "0")) || 0)};{" "}
+                  {formatCurrency(accountReservedBalance(account))} reserved to keep account open
                 </p>
               ) : null}
               {goal.targetDate ? (

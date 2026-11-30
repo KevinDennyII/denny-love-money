@@ -34,7 +34,7 @@ export async function seedDatabase() {
       { name: "Chime Savings", institution: "Chime", accountNumber: "", accountType: "savings", monthlyAllocation: "1700", currentBalance: "0", owner: "Joint", notes: "Jamie settlement pot — $850/paycheck ($1,700/mo). CC payments paused; save for settlements.", isActive: true },
       { name: "Kevin NFCU Checking ··7710", institution: "Navy Federal", accountNumber: "7710", accountType: "checking", monthlyAllocation: "75", currentBalance: "0", owner: "Kevin", notes: "Fun money / traveling fund (ex-DreamFi). Funds France trip goal. Synced via BankSync.", isActive: true },
       { name: "Kevin NFCU Savings", institution: "Navy Federal", accountNumber: "", accountType: "savings", monthlyAllocation: "0", currentBalance: "0", owner: "Kevin", isActive: true },
-      { name: "Jamie NFCU Share Savings ··5551", institution: "Navy Federal", accountNumber: "5551", accountType: "savings", monthlyAllocation: "0", currentBalance: "5", reservedBalance: "5", owner: "Jamie", notes: "Joint NFCU membership; Jamie primary. Funds Girls Trip goal. $5 NFCU share minimum must stay to keep account open (reserved). Synced from BankSync when connected.", isActive: true },
+      { name: "Jamie NFCU ··7108", institution: "Navy Federal", accountNumber: "7108", accountType: "savings", monthlyAllocation: "0", currentBalance: "0", reservedBalance: "0", owner: "Jamie", notes: "Jamie Navy Federal ··7108. Funds Girls Trip goal. Synced via BankSync (replaces former Share Savings ··5551).", isActive: true },
     ];
     await db.insert(accounts).values(accountsData);
   } else {
@@ -80,10 +80,10 @@ export async function seedDatabase() {
         String(a.accountNumber ?? "").replace(/\D/g, "").endsWith("7710") ||
         /kevin.*nfcu.*check/i.test(a.name),
     );
-    const jamieNfcuShare = allAccounts.find(
+    const jamieNfcuGirlsTrip = allAccounts.find(
       (a) =>
-        String(a.accountNumber ?? "").replace(/\D/g, "").endsWith("5551") ||
-        /jamie.*nfcu.*share|share savings.*5551/i.test(a.name),
+        String(a.accountNumber ?? "").replace(/\D/g, "").endsWith("7108") ||
+        /jamie.*nfcu.*7108|jamie nfcu ··7108/i.test(a.name),
     );
     await db.insert(savingsGoals).values([
       {
@@ -92,9 +92,9 @@ export async function seedDatabase() {
         currentAmount: "0",
         category: "trip",
         isAnnual: true,
-        accountId: jamieNfcuShare?.id ?? null,
+        accountId: jamieNfcuGirlsTrip?.id ?? null,
         useAccountBalance: true,
-        notes: "Annual girls trip — funded via Jamie NFCU Share Savings ··5551 (joint; Jamie primary)",
+        notes: "Annual girls trip — funded via Jamie NFCU ··7108 (BankSync live)",
         isActive: true,
       },
       {

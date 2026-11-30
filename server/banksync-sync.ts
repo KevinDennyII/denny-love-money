@@ -179,10 +179,16 @@ function jamieChimeLast4(): string | null {
   return raw && raw.length === 4 ? raw : null;
 }
 
-/** Joint NFCU Share Savings (Jamie primary) — default 5551 from BankSync connection. */
-function jamieNfcuShareSavingsLast4(): string {
-  const raw = (process.env.BANKSYNC_JAMIE_NFCU_SAVINGS_LAST4 ?? "5551").replace(/\D/g, "").slice(-4);
-  return raw.length === 4 ? raw : "5551";
+/** Jamie NFCU account for Girls Trip funding — default 7108 (replaces former Share Savings ··5551). */
+function jamieNfcuGirlsTripLast4(): string {
+  const raw = (
+    process.env.BANKSYNC_JAMIE_NFCU_GIRLS_TRIP_LAST4 ??
+    process.env.BANKSYNC_JAMIE_NFCU_SAVINGS_LAST4 ??
+    "7108"
+  )
+    .replace(/\D/g, "")
+    .slice(-4);
+  return raw.length === 4 ? raw : "7108";
 }
 
 /** Kevin NFCU Checking (fun money / traveling) — default 7710. */
@@ -194,6 +200,7 @@ function kevinNfcuCheckingLast4(): string {
 function isKevinNfcuCheckingRemote(remote: BanksyncAccount, last4: string | null): boolean {
   const institution = normalizeInstitution(remote.bankName);
   if (institution !== "Navy Federal") return false;
+  if (isJamieNfcuGirlsTripRemote(remote, last4)) return false;
   if (isSavingsRemote(remote)) return false;
   const configured = kevinNfcuCheckingLast4();
   if (last4 && last4 === configured) return true;
@@ -208,13 +215,12 @@ function isJamieChimeRemote(remote: BanksyncAccount, last4: string | null): bool
   return Boolean(configured && last4 && configured === last4);
 }
 
-function isJamieNfcuShareSavingsRemote(remote: BanksyncAccount, last4: string | null): boolean {
+function isJamieNfcuGirlsTripRemote(remote: BanksyncAccount, last4: string | null): boolean {
   const institution = normalizeInstitution(remote.bankName);
   if (institution !== "Navy Federal") return false;
-  if (!isSavingsRemote(remote)) return false;
-  const configured = jamieNfcuShareSavingsLast4();
+  const configured = jamieNfcuGirlsTripLast4();
   if (last4 && last4 === configured) return true;
-  return /share\s*savings/i.test(remote.accountName);
+  return /girls\s*trip/i.test(remote.accountName);
 }
 
 /** BankSync may label Chime/USAA savings as "savings", "saving", or just name it Savings. */
@@ -328,33 +334,32 @@ function findAccountByInstitutionAndHints(
 
   // NFCU checking/savings (not loans — those go to debts)
   if (institution === "Navy Federal") {
+    // Jamie Girls Trip funding ··7108 (checking or savings) — never fold onto Kevin's accounts
+    if (isJamieNfcuGirlsTripRemote(remote, remoteLast4)) {
+      const girlsTripLast4 = jamieNfcuGirlsTripLast4();
+      return (
+        sameInstitution.find((a) => last4OfLocalAccount(a) === girlsTripLast4) ??
+        available(accounts).find((a) => last4OfLocalAccount(a) === girlsTripLast4) ??
+        sameInstitution.find(
+          (a) =>
+            /jamie/i.test(a.name) &&
+            /nfcu|navy/i.test(a.name) &&
+            last4OfLocalAccount(a) !== kevinNfcuCheckingLast4(),
+        ) ??
+        available(accounts).find(
+          (a) =>
+            /jamie/i.test(a.name) &&
+            /nfcu|navy/i.test(a.name) &&
+            last4OfLocalAccount(a) !== kevinNfcuCheckingLast4(),
+        )
+      );
+    }
     if (remoteIsSavings || remoteType.includes("saving")) {
-      // Jamie primary / joint Share Savings ··5551 — never fold onto Kevin NFCU Savings
-      if (isJamieNfcuShareSavingsRemote(remote, remoteLast4)) {
-        const shareLast4 = jamieNfcuShareSavingsLast4();
-        return (
-          sameInstitution.find((a) => last4OfLocalAccount(a) === shareLast4) ??
-          available(accounts).find((a) => last4OfLocalAccount(a) === shareLast4) ??
-          sameInstitution.find(
-            (a) =>
-              a.accountType === "savings" &&
-              (/share\s*savings/i.test(a.name) ||
-                (/jamie/i.test(a.name) && /nfcu|navy/i.test(a.name))),
-          ) ??
-          available(accounts).find(
-            (a) =>
-              a.accountType === "savings" &&
-              (/share\s*savings/i.test(a.name) ||
-                (/jamie/i.test(a.name) && /nfcu|navy/i.test(a.name))),
-          )
-        );
-      }
       return sameInstitution.find(
         (a) =>
           a.accountType === "savings" &&
-          last4OfLocalAccount(a) !== jamieNfcuShareSavingsLast4() &&
-          !/share\s*savings/i.test(a.name) &&
-          !(/jamie/i.test(a.name) && /nfcu|navy|share/i.test(a.name)),
+          last4OfLocalAccount(a) !== jamieNfcuGirlsTripLast4() &&
+          !(/jamie/i.test(a.name) && /nfcu|navy|share|7108|5551/i.test(a.name)),
       );
     }
     if (remoteType.includes("check") || isKevinNfcuCheckingRemote(remote, remoteLast4)) {
@@ -365,9 +370,14 @@ function findAccountByInstitutionAndHints(
         sameInstitution.find(
           (a) =>
             a.accountType === "checking" &&
+            last4OfLocalAccount(a) !== jamieNfcuGirlsTripLast4() &&
             (/kevin/i.test(a.name) || /fun money|allowance/i.test(a.notes ?? "")),
         ) ??
-        sameInstitution.find((a) => a.accountType === "checking")
+        sameInstitution.find(
+          (a) =>
+            a.accountType === "checking" &&
+            last4OfLocalAccount(a) !== jamieNfcuGirlsTripLast4(),
+        )
       );
     }
   }
@@ -392,11 +402,11 @@ function accountDefaultsForRemote(
   const lower = name.toLowerCase();
   const institution = normalizeInstitution(remote.bankName);
   const accountType = localAccountTypeForRemote(remote);
-  const jamieNfcuShare = isJamieNfcuShareSavingsRemote(remote, last4);
+  const jamieNfcuGirlsTrip = isJamieNfcuGirlsTripRemote(remote, last4);
   const kevinNfcuChecking = isKevinNfcuCheckingRemote(remote, last4);
   const jamieOwned =
     isJamieChimeRemote(remote, last4) ||
-    jamieNfcuShare ||
+    jamieNfcuGirlsTrip ||
     lower.includes("jamie") ||
     lower.includes("jr denny");
 
@@ -414,12 +424,12 @@ function accountDefaultsForRemote(
   const jamieChimeSavings = institution === "Chime" && accountType === "savings" && jamieOwned;
 
   let owner = "Joint";
-  if (jamieChimeChecking || jamieChimeSavings || jamieOwned || jamieNfcuShare) owner = "Jamie";
+  if (jamieChimeChecking || jamieChimeSavings || jamieOwned || jamieNfcuGirlsTrip) owner = "Jamie";
   else if (
     lower.includes("kevin") ||
     lower.startsWith("kjd") ||
     kevinNfcuChecking ||
-    (institution === "Navy Federal" && !lower.includes("jamie") && !jamieNfcuShare)
+    (institution === "Navy Federal" && !lower.includes("jamie") && !jamieNfcuGirlsTrip)
   ) {
     owner = "Kevin";
   }
@@ -444,10 +454,8 @@ function accountDefaultsForRemote(
         ? `Jamie Chime Savings ··${last4}`
         : "Jamie Chime Savings"
       : "Chime Savings";
-  } else if (jamieNfcuShare) {
-    displayName = last4
-      ? `Jamie NFCU Share Savings ··${last4}`
-      : "Jamie NFCU Share Savings";
+  } else if (jamieNfcuGirlsTrip) {
+    displayName = last4 ? `Jamie NFCU ··${last4}` : "Jamie NFCU";
   } else if (kevinNfcuChecking) {
     displayName = last4
       ? `Kevin NFCU Checking ··${last4}`
@@ -461,12 +469,12 @@ function accountDefaultsForRemote(
     accountType,
     monthlyAllocation: kevinNfcuChecking ? "75" : "0",
     currentBalance: formatBalance(remote.balance),
-    reservedBalance: jamieNfcuShare ? "5" : "0",
+    reservedBalance: "0",
     owner,
     notes: /emergency/i.test(lower)
       ? `Emergency fund — keep at least $${emergencyGoalAmount().toFixed(0)}. ${BANKSYNC_LIVE_NOTE}`
-      : jamieNfcuShare
-        ? `Joint NFCU membership; Jamie primary. Funds Girls Trip goal. $5 NFCU share minimum reserved to keep account open. ${BANKSYNC_LIVE_NOTE}`
+      : jamieNfcuGirlsTrip
+        ? `Jamie Navy Federal ··${last4 ?? jamieNfcuGirlsTripLast4()}. Funds Girls Trip goal. ${BANKSYNC_LIVE_NOTE}`
         : kevinNfcuChecking
           ? `Fun money / traveling fund (ex-DreamFi). Funds France trip goal. ${BANKSYNC_LIVE_NOTE}`
           : `Synced from BankSync (${institution} · ${remote.accountType}). ${BANKSYNC_LIVE_NOTE}`,
@@ -642,15 +650,13 @@ export async function syncBanksyncBalances(): Promise<BanksyncSyncResult> {
       patch.owner = "Kevin";
       patch.notes = `Synced from BankSync (Charles Schwab). ${BANKSYNC_LIVE_NOTE}`;
     }
-    // Joint NFCU Share Savings (Jamie primary) — keep labeled and off Kevin's savings row
-    if (isJamieNfcuShareSavingsRemote(remote, last4)) {
-      patch.accountType = "savings";
+    // Jamie NFCU ··7108 — Girls Trip funding (replaces former Share Savings ··5551)
+    if (isJamieNfcuGirlsTripRemote(remote, last4)) {
       patch.owner = "Jamie";
-      patch.reservedBalance = "5";
-      patch.name = last4
-        ? `Jamie NFCU Share Savings ··${last4}`
-        : "Jamie NFCU Share Savings";
-      patch.notes = `Joint NFCU membership; Jamie primary. Funds Girls Trip goal. $5 NFCU share minimum reserved to keep account open. ${BANKSYNC_LIVE_NOTE}`;
+      patch.reservedBalance = "0";
+      patch.accountType = isSavingsRemote(remote) ? "savings" : "checking";
+      patch.name = last4 ? `Jamie NFCU ··${last4}` : "Jamie NFCU";
+      patch.notes = `Jamie Navy Federal ··${last4 ?? jamieNfcuGirlsTripLast4()}. Funds Girls Trip goal. ${BANKSYNC_LIVE_NOTE}`;
     }
     // Kevin NFCU Checking ··7710 — fun money / traveling (replaces DreamFi)
     if (isKevinNfcuCheckingRemote(remote, last4)) {

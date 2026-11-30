@@ -75,7 +75,7 @@ All endpoints prefixed with `/api/`:
 - USAA (Checking, Credit Cards)
 - Navy Federal Credit Union (Checking, Savings, Credit Cards, Auto Loan)
 - Chime (Prepaid Visa for bills)
-- DreamFi (Savings — ex-Greenwood; manual balance until BankSync/Plaid works)
+- Navy Federal Checking ··7710 (Kevin fun money / traveling; BankSync live — ex-DreamFi)
 - Various Credit: Affirm, PayPal, American Express, Best Buy, Klarna, Barclays, Old Navy
 
 ## Running the Application

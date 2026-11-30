@@ -32,8 +32,7 @@ export async function seedDatabase() {
       { name: "USAA Emergency Savings", institution: "USAA", accountNumber: "1559", accountType: "savings", monthlyAllocation: "0", currentBalance: "0", owner: "Joint", notes: "Emergency fund — keep at least $1500", isActive: true },
       { name: "Chime Prepaid Visa", institution: "Chime", accountNumber: "", accountType: "checking", monthlyAllocation: "4179", currentBalance: "0", owner: "Joint", notes: "Bills paid with this Prepaid Card can be found on the monthly expenses sheet", isActive: true },
       { name: "Chime Savings", institution: "Chime", accountNumber: "", accountType: "savings", monthlyAllocation: "1700", currentBalance: "0", owner: "Joint", notes: "Jamie settlement pot — $850/paycheck ($1,700/mo). CC payments paused; save for settlements.", isActive: true },
-      { name: "Kevin NFCU Checking", institution: "Navy Federal", accountNumber: "7710", accountType: "checking", monthlyAllocation: "0", currentBalance: "0", owner: "Kevin", notes: "Allowance account — monthly currently $0", isActive: true },
-      { name: "Kevin DreamFi Checking", institution: "DreamFi", accountNumber: "", accountType: "savings", monthlyAllocation: "75", currentBalance: "0", owner: "Kevin", notes: "Traveling fund (ex-Greenwood → DreamFi/FinWise). Manual balance — BankSync/Plaid FinWise login does not work for DreamFi program accounts yet.", isActive: true },
+      { name: "Kevin NFCU Checking ··7710", institution: "Navy Federal", accountNumber: "7710", accountType: "checking", monthlyAllocation: "75", currentBalance: "0", owner: "Kevin", notes: "Fun money / traveling fund (ex-DreamFi). Funds France trip goal. Synced via BankSync.", isActive: true },
       { name: "Kevin NFCU Savings", institution: "Navy Federal", accountNumber: "", accountType: "savings", monthlyAllocation: "0", currentBalance: "0", owner: "Kevin", isActive: true },
       { name: "Jamie NFCU Share Savings ··5551", institution: "Navy Federal", accountNumber: "5551", accountType: "savings", monthlyAllocation: "0", currentBalance: "5", reservedBalance: "5", owner: "Jamie", notes: "Joint NFCU membership; Jamie primary. Funds Girls Trip goal. $5 NFCU share minimum must stay to keep account open (reserved). Synced from BankSync when connected.", isActive: true },
     ];
@@ -64,7 +63,7 @@ export async function seedDatabase() {
       { name: "Jamie Family Sink", amount: "300", notes: "From Jamie paycheck → Jamie Chime Savings (family sink / travel). $150 × 2", isActive: true },
       { name: "Jamie Fun Money", amount: "0", notes: "USAA Checking allocation amount TBD", isActive: false },
       { name: "Kevin NFCU Allowance", amount: "0", notes: "NFCU allowance paused — monthly allocation is $0", isActive: false },
-      { name: "Kevin DreamFi Traveling", amount: "75", notes: "Traveling fund via DreamFi (ex-Greenwood). Manual balance until aggregator support works.", isActive: true },
+      { name: "Kevin NFCU Fun Money", amount: "75", notes: "Fun money / traveling via Kevin NFCU Checking ··7710 (ex-DreamFi). Synced via BankSync.", isActive: true },
       { name: "Kevin Roth IRA", amount: "100", notes: "Retirement contribution", isActive: true },
       { name: "Jamie Roth IRA", amount: "0", notes: "Currently paused", isActive: false },
     ];
@@ -76,8 +75,10 @@ export async function seedDatabase() {
   if (existingGoals.length === 0) {
     console.log("Seeding Savings Goals...");
     const allAccounts = await db.select().from(accounts);
-    const dreamFi = allAccounts.find(
-      (a) => /dreamfi|greenwood/i.test(a.name) || /dreamfi|greenwood/i.test(a.institution),
+    const kevinNfcuChecking = allAccounts.find(
+      (a) =>
+        String(a.accountNumber ?? "").replace(/\D/g, "").endsWith("7710") ||
+        /kevin.*nfcu.*check/i.test(a.name),
     );
     const jamieNfcuShare = allAccounts.find(
       (a) =>
@@ -111,9 +112,9 @@ export async function seedDatabase() {
         currentAmount: "0",
         category: "trip",
         isAnnual: true,
-        accountId: dreamFi?.id ?? null,
+        accountId: kevinNfcuChecking?.id ?? null,
         useAccountBalance: true,
-        notes: "Annual France trip — funded in part via DreamFi traveling account (manual balance)",
+        notes: "Annual France trip — funded via Kevin NFCU Checking ··7710 (BankSync live)",
         isActive: true,
       },
     ]);

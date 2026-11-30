@@ -530,9 +530,9 @@ export async function runMigrations() {
       0,
       'trip',
       true,
-      'Annual France trip — funded in part via DreamFi traveling account (manual balance)',
+      'Annual France trip — funded via Kevin NFCU Checking ··7710 (BankSync live)',
       true,
-      (SELECT id FROM accounts WHERE name ILIKE 'Kevin DreamFi%' OR name ILIKE 'Kevin Greenwood%' LIMIT 1),
+      (SELECT id FROM accounts WHERE account_number LIKE '%7710' OR name ILIKE 'Kevin NFCU Checking%' LIMIT 1),
       true
     WHERE NOT EXISTS (
       SELECT 1 FROM savings_goals WHERE name = 'Vin et Hip Hop France Trip'
@@ -541,9 +541,9 @@ export async function runMigrations() {
 
   await db.execute(sql`
     UPDATE savings_goals
-    SET account_id = (SELECT id FROM accounts WHERE name ILIKE 'Kevin DreamFi%' OR name ILIKE 'Kevin Greenwood%' LIMIT 1),
+    SET account_id = (SELECT id FROM accounts WHERE account_number LIKE '%7710' OR name ILIKE 'Kevin NFCU Checking%' LIMIT 1),
         use_account_balance = true,
-        notes = 'Annual France trip — funded in part via DreamFi traveling account (manual balance)',
+        notes = 'Annual France trip — funded via Kevin NFCU Checking ··7710 (BankSync live)',
         last_updated = NOW()
     WHERE name = 'Vin et Hip Hop France Trip'
       AND account_id IS NULL
@@ -632,6 +632,99 @@ export async function runMigrations() {
         notes = 'Annual girls trip — funded via Jamie NFCU Share Savings ··5551 (joint; Jamie primary). Progress uses available balance after $5 share minimum.',
         last_updated = NOW()
     WHERE name = 'Girls Trip for Jamie'
+  `);
+
+  // DreamFi → Kevin NFCU Checking ··7710 (fun money / traveling; BankSync live)
+  await db.execute(sql`
+    UPDATE accounts
+    SET name = 'Kevin NFCU Checking ··7710',
+        institution = 'Navy Federal',
+        account_number = '7710',
+        account_type = 'checking',
+        monthly_allocation = GREATEST(monthly_allocation::numeric, 75),
+        notes = 'Fun money / traveling fund (ex-DreamFi). Funds France trip goal. Synced via BankSync.',
+        is_active = true,
+        last_updated = NOW()
+    WHERE account_number LIKE '%7710'
+       OR name ILIKE 'Kevin NFCU Checking%'
+  `);
+
+  await db.execute(sql`
+    UPDATE savings_allocations
+    SET account_id = NULL
+    WHERE account_id IN (
+      SELECT id FROM accounts
+      WHERE name ILIKE '%DreamFi%'
+         OR institution ILIKE 'DreamFi'
+         OR name ILIKE '%Greenwood%'
+         OR institution ILIKE 'Greenwood'
+    )
+  `);
+
+  await db.execute(sql`
+    UPDATE savings_goals
+    SET account_id = NULL
+    WHERE account_id IN (
+      SELECT id FROM accounts
+      WHERE name ILIKE '%DreamFi%'
+         OR institution ILIKE 'DreamFi'
+         OR name ILIKE '%Greenwood%'
+         OR institution ILIKE 'Greenwood'
+    )
+  `);
+
+  await db.execute(sql`
+    UPDATE accounts
+    SET is_active = false,
+        monthly_allocation = 0,
+        notes = COALESCE(notes, '') || ' — replaced by Kevin NFCU Checking ··7710 (fun money).',
+        last_updated = NOW()
+    WHERE (name ILIKE '%DreamFi%' OR institution ILIKE 'DreamFi'
+        OR name ILIKE '%Greenwood%' OR institution ILIKE 'Greenwood')
+      AND is_active = true
+  `);
+
+  await db.execute(sql`
+    UPDATE savings_allocations
+    SET name = 'Kevin NFCU Fun Money',
+        amount = 75,
+        is_active = true,
+        notes = 'Fun money / traveling via Kevin NFCU Checking ··7710 (ex-DreamFi). Synced via BankSync.',
+        account_id = (
+          SELECT id FROM accounts
+          WHERE account_number LIKE '%7710' OR name ILIKE 'Kevin NFCU Checking%'
+          LIMIT 1
+        )
+    WHERE name ILIKE '%DreamFi%'
+       OR name ILIKE 'Kevin Greenwood Traveling'
+       OR name = 'Kevin NFCU Fun Money'
+  `);
+
+  await db.execute(sql`
+    INSERT INTO savings_allocations (name, amount, notes, is_active, account_id)
+    SELECT
+      'Kevin NFCU Fun Money',
+      75,
+      'Fun money / traveling via Kevin NFCU Checking ··7710 (ex-DreamFi). Synced via BankSync.',
+      true,
+      (SELECT id FROM accounts WHERE account_number LIKE '%7710' OR name ILIKE 'Kevin NFCU Checking%' LIMIT 1)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM savings_allocations
+      WHERE name = 'Kevin NFCU Fun Money' OR name ILIKE '%DreamFi%'
+    )
+  `);
+
+  await db.execute(sql`
+    UPDATE savings_goals
+    SET account_id = (
+          SELECT id FROM accounts
+          WHERE account_number LIKE '%7710' OR name ILIKE 'Kevin NFCU Checking%'
+          LIMIT 1
+        ),
+        use_account_balance = true,
+        notes = 'Annual France trip — funded via Kevin NFCU Checking ··7710 (BankSync live)',
+        last_updated = NOW()
+    WHERE name = 'Vin et Hip Hop France Trip'
   `);
 
   console.log("Database migrations completed.");

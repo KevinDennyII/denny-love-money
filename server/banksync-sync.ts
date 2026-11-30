@@ -79,10 +79,6 @@ function normalizeInstitution(name: string | null | undefined): string {
   const n = (name ?? "").toLowerCase();
   if (n.includes("usaa")) return "USAA";
   if (n.includes("chime")) return "Chime";
-  // DreamFi (ex-Greenwood) is a FinWise BaaS program — brand may report as any of these
-  if (n.includes("dreamfi") || n.includes("dream fi") || n.includes("finwise") || n.includes("greenwood")) {
-    return "DreamFi";
-  }
   if (n.includes("navy") || n.includes("nfcu")) return "Navy Federal";
   if (n.includes("schwab")) return "Charles Schwab";
   return name?.trim() || "Unknown";
@@ -187,6 +183,22 @@ function jamieChimeLast4(): string | null {
 function jamieNfcuShareSavingsLast4(): string {
   const raw = (process.env.BANKSYNC_JAMIE_NFCU_SAVINGS_LAST4 ?? "5551").replace(/\D/g, "").slice(-4);
   return raw.length === 4 ? raw : "5551";
+}
+
+/** Kevin NFCU Checking (fun money / traveling) — default 7710. */
+function kevinNfcuCheckingLast4(): string {
+  const raw = (process.env.BANKSYNC_KEVIN_NFCU_CHECKING_LAST4 ?? "7710").replace(/\D/g, "").slice(-4);
+  return raw.length === 4 ? raw : "7710";
+}
+
+function isKevinNfcuCheckingRemote(remote: BanksyncAccount, last4: string | null): boolean {
+  const institution = normalizeInstitution(remote.bankName);
+  if (institution !== "Navy Federal") return false;
+  if (isSavingsRemote(remote)) return false;
+  const configured = kevinNfcuCheckingLast4();
+  if (last4 && last4 === configured) return true;
+  const type = remote.accountType.toLowerCase();
+  return type.includes("check") && /kevin|kjd|fun money|allowance/i.test(remote.accountName);
 }
 
 function isJamieChimeRemote(remote: BanksyncAccount, last4: string | null): boolean {
@@ -314,18 +326,6 @@ function findAccountByInstitutionAndHints(
     );
   }
 
-  // DreamFi traveling fund (ex-Greenwood; Plaid/FinWise often fails for program accounts)
-  if (institution === "DreamFi") {
-    return (
-      sameInstitution[0] ??
-      available(accounts).find(
-        (a) =>
-          /dreamfi|greenwood|finwise/i.test(a.name) ||
-          /dreamfi|greenwood|finwise/i.test(a.institution),
-      )
-    );
-  }
-
   // NFCU checking/savings (not loans — those go to debts)
   if (institution === "Navy Federal") {
     if (remoteIsSavings || remoteType.includes("saving")) {
@@ -357,8 +357,18 @@ function findAccountByInstitutionAndHints(
           !(/jamie/i.test(a.name) && /nfcu|navy|share/i.test(a.name)),
       );
     }
-    if (remoteType.includes("check")) {
-      return sameInstitution.find((a) => a.accountType === "checking");
+    if (remoteType.includes("check") || isKevinNfcuCheckingRemote(remote, remoteLast4)) {
+      const checkingLast4 = kevinNfcuCheckingLast4();
+      return (
+        sameInstitution.find((a) => last4OfLocalAccount(a) === checkingLast4) ??
+        available(accounts).find((a) => last4OfLocalAccount(a) === checkingLast4) ??
+        sameInstitution.find(
+          (a) =>
+            a.accountType === "checking" &&
+            (/kevin/i.test(a.name) || /fun money|allowance/i.test(a.notes ?? "")),
+        ) ??
+        sameInstitution.find((a) => a.accountType === "checking")
+      );
     }
   }
 
@@ -383,6 +393,7 @@ function accountDefaultsForRemote(
   const institution = normalizeInstitution(remote.bankName);
   const accountType = localAccountTypeForRemote(remote);
   const jamieNfcuShare = isJamieNfcuShareSavingsRemote(remote, last4);
+  const kevinNfcuChecking = isKevinNfcuCheckingRemote(remote, last4);
   const jamieOwned =
     isJamieChimeRemote(remote, last4) ||
     jamieNfcuShare ||
@@ -407,7 +418,7 @@ function accountDefaultsForRemote(
   else if (
     lower.includes("kevin") ||
     lower.startsWith("kjd") ||
-    institution === "DreamFi" ||
+    kevinNfcuChecking ||
     (institution === "Navy Federal" && !lower.includes("jamie") && !jamieNfcuShare)
   ) {
     owner = "Kevin";
@@ -437,6 +448,10 @@ function accountDefaultsForRemote(
     displayName = last4
       ? `Jamie NFCU Share Savings ··${last4}`
       : "Jamie NFCU Share Savings";
+  } else if (kevinNfcuChecking) {
+    displayName = last4
+      ? `Kevin NFCU Checking ··${last4}`
+      : "Kevin NFCU Checking";
   }
 
   return {
@@ -444,7 +459,7 @@ function accountDefaultsForRemote(
     institution,
     accountNumber: last4 ?? "",
     accountType,
-    monthlyAllocation: "0",
+    monthlyAllocation: kevinNfcuChecking ? "75" : "0",
     currentBalance: formatBalance(remote.balance),
     reservedBalance: jamieNfcuShare ? "5" : "0",
     owner,
@@ -452,7 +467,9 @@ function accountDefaultsForRemote(
       ? `Emergency fund — keep at least $${emergencyGoalAmount().toFixed(0)}. ${BANKSYNC_LIVE_NOTE}`
       : jamieNfcuShare
         ? `Joint NFCU membership; Jamie primary. Funds Girls Trip goal. $5 NFCU share minimum reserved to keep account open. ${BANKSYNC_LIVE_NOTE}`
-        : `Synced from BankSync (${institution} · ${remote.accountType}). ${BANKSYNC_LIVE_NOTE}`,
+        : kevinNfcuChecking
+          ? `Fun money / traveling fund (ex-DreamFi). Funds France trip goal. ${BANKSYNC_LIVE_NOTE}`
+          : `Synced from BankSync (${institution} · ${remote.accountType}). ${BANKSYNC_LIVE_NOTE}`,
     isActive: true,
   };
 }
@@ -634,6 +651,18 @@ export async function syncBanksyncBalances(): Promise<BanksyncSyncResult> {
         ? `Jamie NFCU Share Savings ··${last4}`
         : "Jamie NFCU Share Savings";
       patch.notes = `Joint NFCU membership; Jamie primary. Funds Girls Trip goal. $5 NFCU share minimum reserved to keep account open. ${BANKSYNC_LIVE_NOTE}`;
+    }
+    // Kevin NFCU Checking ··7710 — fun money / traveling (replaces DreamFi)
+    if (isKevinNfcuCheckingRemote(remote, last4)) {
+      patch.accountType = "checking";
+      patch.owner = "Kevin";
+      patch.name = last4
+        ? `Kevin NFCU Checking ··${last4}`
+        : "Kevin NFCU Checking";
+      if (parseFloat(String(account.monthlyAllocation ?? "0")) === 0) {
+        patch.monthlyAllocation = "75";
+      }
+      patch.notes = `Fun money / traveling fund (ex-DreamFi). Funds France trip goal. ${BANKSYNC_LIVE_NOTE}`;
     }
 
     await storage.updateAccount(account.id, patch);
